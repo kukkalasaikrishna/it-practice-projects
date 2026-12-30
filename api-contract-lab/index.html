@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="An interactive API response contract validator, running entirely in your browser."><title>Contract Lab | API Response Validator</title><style>
+:root{color-scheme:dark;--bg:#09121e;--panel:#101e2d;--line:#26384a;--text:#eaf2fb;--muted:#a9bdd0;--accent:#58d4d1;--good:#75e0aa;--bad:#ff9398;font-family:system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#162c43,transparent 42%),var(--bg);color:var(--text)}main{width:min(1160px,calc(100% - 32px));margin:32px auto 70px}header{border-bottom:1px solid var(--line);padding:0 0 26px}.eyebrow{font-size:.86rem;color:var(--accent);font-weight:700;letter-spacing:.12em;text-transform:uppercase}h1{font-size:clamp(2rem,5vw,3.3rem);line-height:1.1;margin:12px 0}h2{font-size:1.15rem;margin:0 0 12px}p{line-height:1.6;color:var(--muted);margin:8px 0}.toolbar,.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.chip{border:1px solid var(--line);padding:6px 12px;border-radius:30px;color:var(--muted);font-size:.88rem}button,a.button{font:inherit;border:1px solid var(--line);border-radius:9px;padding:10px 14px;color:var(--text);background:#1b2e40;cursor:pointer;text-decoration:none}button:hover,a.button:hover{background:#264254}button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button.primary{background:var(--accent);color:#072927;font-weight:750;border-color:var(--accent)}button:disabled{opacity:.46;cursor:not-allowed}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px;margin:0 0 16px}.caption{font-size:.86rem;color:var(--muted)}label{display:block;font-weight:700;margin-bottom:10px}textarea{width:100%;min-height:300px;resize:vertical;background:#08131e;border:1px solid #345068;border-radius:8px;color:#dbeaf7;padding:13px;font:14px/1.55 ui-monospace,Consolas,monospace;tab-size:2}.status{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.badge{display:inline-block;padding:7px 12px;border-radius:8px;background:#24374c;font-weight:750}.pass{background:#173b34;color:var(--good)}.fail{background:#49272e;color:var(--bad)}.error{border-left:3px solid var(--bad);padding:8px 12px;background:#162130;margin-top:8px;overflow-wrap:anywhere}.error code{display:block;color:#ffbbc0;margin-bottom:5px}.test{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:7px 0;font-size:.93rem}.test b{color:var(--good)}.test .bad{color:var(--bad)}details summary{cursor:pointer;color:var(--accent);font-weight:650}footer{font-size:.9rem;color:var(--muted)}a{color:var(--accent)}@media(max-width:700px){main{margin-top:20px}.grid{grid-template-columns:1fr}textarea{min-height:220px}.card{padding:14px}.toolbar button{flex:1}.toolbar .primary{min-width:100%}}
+</style></head><body><main><header><div class="eyebrow">Developer tool · personal portfolio</div><h1>Contract Lab</h1><p>Validate an API response against a small, explicit JSON contract. Catch missing fields, wrong types and invalid values before integrating a response into an application.</p><div class="chips"><span class="chip">No account</span><span class="chip">Runs in-browser</span><span class="chip">No network requests</span><span class="chip">24 built-in checks</span></div></header>
+<div class="toolbar"><button class="primary" id="validate">Validate response</button><button id="valid">Load valid example</button><button id="invalid">Load failing example</button><button id="format">Format JSON</button><button id="tests">Run self-tests</button></div>
+<div class="grid"><section class="card"><label for="response">API response JSON</label><textarea id="response" spellcheck="false" aria-describedby="responseHelp"></textarea><p id="responseHelp" class="caption">Paste a sample response. Do not use secrets or personal records.</p></section><section class="card"><label for="contract">Expected contract</label><textarea id="contract" spellcheck="false" aria-describedby="contractHelp"></textarea><p id="contractHelp" class="caption">Supported subset: type, properties, required, items, additionalProperties, enum, min/max length, items and numeric value.</p></section></div>
+<section class="card" aria-live="polite"><h2>Validation result</h2><div class="status"><span id="result" class="badge">Ready</span><span id="summary" class="caption">Choose an example or enter your own JSON.</span><button id="export" disabled>Download JSON report</button></div><div id="errors"></div></section>
+<section class="card" aria-live="polite"><h2>Automated verification</h2><p id="testSummary">Run 24 deterministic test cases covering valid inputs, failures, nested data and limits.</p><details id="details"><summary>Test results</summary><div id="testList"></div></details></section>
+<section class="card"><h2>Engineering notes</h2><p>The validator recursively walks structured JSON, enforces required keys and types, and returns readable JSON-pointer paths. It limits input size, depth and errors to keep the browser responsive. This is an educational subset, not a complete JSON Schema implementation. It does not send requests, authenticate APIs or check production services.</p><p><a href="https://github.com/kukkalasaikrishna/it-practice-projects/tree/main/api-contract-lab">Source code on GitHub</a> · AI-assisted learning project for Sai Krishna Kukkala's portfolio.</p></section>
+<footer>Contract Lab 1.0 · Local processing only. No analytics, API keys or personal data storage.</footer></main><script>
+
+function validateContract(rawData, rawRules) {
+  const out={ok:false,errors:[],checks:0,truncated:false};
+  const err=(path,msg)=>{if(out.errors.length<100){out.errors.push({path,message:msg})}else out.truncated=true};
+  if(typeof rawData!=="string"||typeof rawRules!=="string"){err("$","Both inputs must be text.");return out;}
+  if(rawData.length>100000||rawRules.length>50000){err("$","Input limit exceeded (100 KB response, 50 KB contract).");return out;}
+  let data,rules;
+  try{data=JSON.parse(rawData)}catch{err("$","Response is not valid JSON.");return out;}
+  try{rules=JSON.parse(rawRules)}catch{err("$schema","Contract is not valid JSON.");return out;}
+  const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+  const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const types=["object","array","string","number","integer","boolean","null"];
+  const keys=["type","required","properties","items","additionalProperties","enum","minLength","maxLength","minimum","maximum","minItems","maxItems"];
+  let budget=15000;
+  const ptr=(p,k)=>p+"/"+String(k).replace(/~/g,"~0").replace(/\//g,"~1");
+  function schema(s,p,d) {
+    if(--budget<0||d>30){err(p,"Contract complexity limit exceeded.");return;}
+    if(!obj(s)){err(p,"Rule must be an object.");return;}
+    for(const k of Object.keys(s)){if(!keys.includes(k))err(ptr(p,k),"Unsupported keyword.");}
+    if(!types.includes(s.type))err(ptr(p,"type"),"Use one supported type: "+types.join(", ")+".");
+    if(has(s,"required")&&(!Array.isArray(s.required)||s.required.some(x=>typeof x!=="string")||new Set(s.required).size!==s.required.length))err(ptr(p,"required"),"Required must be a list of unique strings.");
+    if(has(s,"properties")){if(!obj(s.properties)){err(ptr(p,"properties"),"Properties must be an object.");}else Object.entries(s.properties).forEach(([k,v])=>schema(v,ptr(ptr(p,"properties"),k),d+1));}
+    if(has(s,"items"))schema(s.items,ptr(p,"items"),d+1);
+    if(has(s,"additionalProperties")&&typeof s.additionalProperties!=="boolean")err(ptr(p,"additionalProperties"),"Use true or false.");
+    if(has(s,"enum")&&(!Array.isArray(s.enum)||s.enum.length===0||s.enum.some(x=>x!==null&&typeof x==="object")))err(ptr(p,"enum"),"Enum must contain one or more primitive values.");
+    for(const k of ["minLength","maxLength","minItems","maxItems"])if(has(s,k)&&(!Number.isSafeInteger(s[k])||s[k]<0))err(ptr(p,k),"Must be a nonnegative integer.");
+    for(const k of ["minimum","maximum"])if(has(s,k)&&(!Number.isFinite(s[k])))err(ptr(p,k),"Must be a finite number.");
+    for(const [a,b] of [["minLength","maxLength"],["minItems","maxItems"],["minimum","maximum"]])if(has(s,a)&&has(s,b)&&s[a]>s[b])err(p,a+" cannot exceed "+b+".");
+    for(const k of ["required","properties","additionalProperties"])if(has(s,k)&&s.type!=="object")err(ptr(p,k),"Keyword requires type object.");
+    for(const k of ["items","minItems","maxItems"])if(has(s,k)&&s.type!=="array")err(ptr(p,k),"Keyword requires type array.");
+    for(const k of ["minLength","maxLength"])if(has(s,k)&&s.type!=="string")err(ptr(p,k),"Keyword requires type string.");
+    for(const k of ["minimum","maximum"])if(has(s,k)&&!["number","integer"].includes(s.type))err(ptr(p,k),"Keyword requires numeric type.");
+  }
+  schema(rules,"$schema",0);
+  if(out.errors.length)return out;
+  function check(v,s,p,d) {
+    if(--budget<0||d>30){if(!out.truncated)err(p,"Response complexity limit exceeded.");out.truncated=true;return;}
+    out.checks++;
+    const t=s.type;
+    const good=t==="object"?obj(v):t==="array"?Array.isArray(v):t==="null"?v===null:t==="integer"?Number.isSafeInteger(v):t==="number"?typeof v==="number"&&Number.isFinite(v):typeof v===t;
+    if(!good){err(p,"Expected "+t+".");return;}
+    if(has(s,"enum")&&!s.enum.some(x=>Object.is(x,v)))err(p,"Value is not in the allowed list.");
+    if(t==="object"){
+      const props=s.properties||{};
+      for(const k of s.required||[])if(!has(v,k))err(ptr(p,k),"Required field missing.");
+      for(const [k,value] of Object.entries(v)){if(has(props,k))check(value,props[k],ptr(p,k),d+1);else if(s.additionalProperties===false)err(ptr(p,k),"Unexpected field.");}
+    }
+    if(t==="array"){
+      if(has(s,"minItems")&&v.length<s.minItems)err(p,"Too few elements.");
+      if(has(s,"maxItems")&&v.length>s.maxItems)err(p,"Too many elements.");
+      if(s.items){for(let i=0;i<v.length&&budget>=0;i++)check(v[i],s.items,ptr(p,i),d+1);if(budget<0&&!out.truncated){err(p,"Response complexity limit exceeded.");out.truncated=true;}}
+    }
+    if(t==="string"){const n=[...v].length;if(has(s,"minLength")&&n<s.minLength)err(p,"String too short.");if(has(s,"maxLength")&&n>s.maxLength)err(p,"String too long.");}
+    if(t==="number"||t==="integer"){if(has(s,"minimum")&&v<s.minimum)err(p,"Below minimum.");if(has(s,"maximum")&&v>s.maximum)err(p,"Above maximum.");}
+  }
+  check(data,rules,"$",0);out.ok=out.errors.length===0&&!out.truncated;return out;
+}
+function selfTests(){
+ const o={type:"object",required:["id","active"],properties:{id:{type:"integer",minimum:1},active:{type:"boolean"}},additionalProperties:false};
+ const a={type:"array",items:{type:"string",minLength:2},minItems:1,maxItems:2};
+ const tests=[
+ ["Valid object",{id:1,active:true},o,true],
+ ["Missing key",{id:1},o,false],
+ ["Incorrect type",{id:"1",active:true},o,false],
+ ["Additional key",{id:1,active:true,extra:"x"},o,false],
+ ["Lower numerical bound",{id:0,active:true},o,false],
+ ["Good array",["AB","CD"],a,true],
+ ["Wrong array item",["AB",3],a,false],
+ ["Short string",["A"],a,false],
+ ["Empty array",[],a,false],
+ ["Too many items",["AB","CD","EF"],a,false],
+ ["Null",{value:null},{type:"object",properties:{value:{type:"null"}}},true],
+ ["Maximum number",9,{type:"number",maximum:5},false],
+ ["Enum allowed","ok",{type:"string",enum:["ok","failed"]},true],
+ ["Enum rejected","other",{type:"string",enum:["ok","failed"]},false],
+ ["Bad schema keyword",1,{type:"integer",unknown:1},false],
+ ["Inconsistent range",1,{type:"integer",minimum:5,maximum:1},false],
+ ["Wrong keyword type",1,{type:"integer",minLength:1},false],
+ ["Unicode length","😊",{type:"string",maxLength:1},true],
+ ["Nested path",{list:[{value:3}]},{type:"object",properties:{list:{type:"array",items:{type:"object",properties:{value:{type:"string"}}}}}},false],
+ ["Unsafe integer",9007199254740992,{type:"integer"},false],
+ ["Prototype-only property",{}, {type:"object",required:["toString"]},false],
+ ["Invalid JSON",null,null,false,"{",JSON.stringify(o)],
+ ["Invalid contract",null,null,false,"{}", "{]"],
+ ["Input limit",null,null,false," ".repeat(100001),JSON.stringify(o)]
+ ];
+ return tests.map(([name,data,schema,expected,raw,sraw])=>{const r=validateContract(raw??JSON.stringify(data),sraw??JSON.stringify(schema));return {name,passed:r.ok===expected}});
+}
+
+const $=id=>document.getElementById(id);
+const sampleContract={type:"object",required:["status","data"],additionalProperties:false,properties:{status:{type:"string",enum:["success","error"]},data:{type:"array",minItems:1,items:{type:"object",required:["id","name","active"],additionalProperties:false,properties:{id:{type:"integer",minimum:1},name:{type:"string",minLength:2},active:{type:"boolean"}}}}}};
+const sampleGood={status:"success",data:[{id:101,name:"Demo service",active:true},{id:102,name:"Test service",active:false}]};
+const sampleBad={status:"unknown",data:[{id:0,name:"A",active:"yes",extra:"not allowed"},{id:102,active:false}]};
+let current=null;
+const pretty=x=>JSON.stringify(x,null,2);
+function showExample(data){$("response").value=pretty(data);$("contract").value=pretty(sampleContract);run();}
+function run(){current=validateContract($("response").value,$("contract").value);const label=$("result");label.className="badge "+(current.ok?"pass":"fail");label.textContent=current.ok?"PASS":"FAIL";$("summary").textContent=current.checks+" nodes checked · "+current.errors.length+(current.truncated?"+":"")+" issue(s)";$("errors").replaceChildren();for(const item of current.errors){const div=document.createElement("div");div.className="error";const path=document.createElement("code");path.textContent=item.path;const message=document.createElement("span");message.textContent=item.message;div.append(path,message);$("errors").append(div)}$("export").disabled=false;}
+function runTests(){const results=selfTests(),passed=results.filter(x=>x.passed).length;$("testSummary").textContent=passed+" / "+results.length+" automated checks passed.";$("testList").replaceChildren();for(const t of results){const div=document.createElement("div");div.className="test";const n=document.createElement("span");n.textContent=t.name;const p=document.createElement("b");p.textContent=t.passed?"PASS":"FAIL";if(!t.passed)p.className="bad";div.append(n,p);$("testList").append(div)}$("details").open=true;}
+$("validate").onclick=run;$("valid").onclick=()=>showExample(sampleGood);$("invalid").onclick=()=>showExample(sampleBad);$("tests").onclick=runTests;
+$("format").onclick=()=>{try{const response=pretty(JSON.parse($("response").value)),contract=pretty(JSON.parse($("contract").value));$("response").value=response;$("contract").value=contract;run();}catch{run();}};
+$("export").onclick=()=>{if(!current)return;const blob=new Blob([pretty({tool:"Contract Lab 1.0",...current})],{type:"application/json"});const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="contract-lab-report.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+for(const field of ["response","contract"])$(field).addEventListener("input",()=>{current=null;$("result").className="badge";$("result").textContent="Ready";$("summary").textContent="Response or contract changed. Run validation again.";$("errors").replaceChildren();$("export").disabled=true;});
+showExample(sampleGood);
+</script></body></html>
