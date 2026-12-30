@@ -6,6 +6,7 @@ Small, working learning exercises in Python, SQL and Java. They run locally with
 | --- | --- | --- |
 | [Expense Tracker](expense-tracker/) | Python, SQLite | Command-line arguments, exact currency calculations, SQL inserts and grouped reports |
 | [Grade Report](grade-report/) | Java | Arrays, loops, input validation, averages and simple grading logic |
+| [Contract Lab](api-contract-lab/index.html) | HTML, CSS, JavaScript | JSON parsing, recursive contracts, type/field validation, 24 automated tests |
 
 ## Try the projects
 
@@ -31,6 +32,10 @@ java GradeReport.java --self-test
 ```
 
 The example average is 80.00%, grade B. The grading thresholds are illustrative, not an official university policy.
+
+### Contract Lab (browser)
+
+Open `api-contract-lab/index.html` locally in your browser. Try **Load failing example**, then **Run self-tests**. The tool handles sample JSON entirely in the browser, limits input and returns path-level issues. It is a learning-focused subset of JSON Schema, not a network/API client. No external requests, dependencies, API keys or personal records.
 
 ## About
 
